@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini-Courier Planner | DAA Capstone</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="3" width="15" height="13" rx="2"></rect>
+            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+            <circle cx="5.5" cy="18.5" r="2.5"></circle>
+            <circle cx="18.5" cy="18.5" r="2.5"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1>Mini-Courier Planner</h1>
+          <p class="subtitle">DAA Capstone (ETCCDA302) &bull; Merge Sort &rarr; 0/1 Knapsack DP &rarr; Dijkstra + NN-TSP</p>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <span class="meta-pill">Sanchit Upneja &bull; 2501730475</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Control Bar -->
+    <section class="card controls-card">
+      <div class="controls-grid">
+        <div class="field">
+          <label for="datasetSelect">Dataset</label>
+          <select id="datasetSelect"></select>
+        </div>
+
+        <div class="field">
+          <label for="capacityInput">Vehicle Capacity (kg)</label>
+          <input id="capacityInput" type="number" min="1" max="500" value="15" />
+        </div>
+
+        <div class="controls-actions">
+          <button id="runBtn" class="btn btn-primary" type="button">
+            Run Planner
+          </button>
+          <button id="resetBtn" class="btn btn-secondary" type="button" title="Reload original dataset values">
+            Reset Dataset
+          </button>
+          <button id="benchmarkBtn" class="btn btn-outline" type="button">
+            Run Benchmarks
+          </button>
+        </div>
+      </div>
+
+      <div id="statusBanner" class="status-banner hidden" role="status"></div>
+    </section>
+
+    <!-- Summary KPI Row -->
+    <section class="kpi-grid" aria-label="Summary metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Selected Parcels</span>
+        <strong id="kpiSelected" class="kpi-value">-</strong>
+        <span id="kpiTotalParcels" class="kpi-sub">of - total</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Van Weight Used</span>
+        <strong id="kpiWeight" class="kpi-value">-</strong>
+        <div class="progress-track">
+          <div id="weightBar" class="progress-fill" style="width: 0%"></div>
+        </div>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Max Priority Score</span>
+        <strong id="kpiPriority" class="kpi-value accent-indigo">-</strong>
+        <span class="kpi-sub">0/1 Knapsack Optimal</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total Route Distance</span>
+        <strong id="kpiDistance" class="kpi-value accent-emerald">-</strong>
+        <span id="kpiStops" class="kpi-sub">Depot Loop</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Pipeline Runtime</span>
+        <strong id="kpiRuntime" class="kpi-value">-</strong>
+        <span id="kpiRuntimeSplit" class="kpi-sub">Sort / DP / Route</span>
+      </article>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist" aria-label="Pipeline views">
+      <button class="tab active" data-tab="planner" type="button" role="tab" aria-selected="true">
+        1. Parcels &amp; Packing Plan
+      </button>
+      <button class="tab" data-tab="routing" type="button" role="tab" aria-selected="false">
+        2. Route &amp; City Graph
+      </button>
+      <button class="tab" data-tab="dptable" type="button" role="tab" aria-selected="false">
+        3. Knapsack DP Table
+      </button>
+      <button class="tab" data-tab="benchmarks" type="button" role="tab" aria-selected="false">
+        4. Multi-Scale Benchmarks
+      </button>
+    </nav>
+
+    <!-- TAB 1: Parcels & Packing Plan -->
+    <section id="tab-planner" class="tab-panel active">
+      <div class="two-col">
+        <!-- Left: Add / Edit Parcels -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Phase 2A: Prioritized Parcels</h2>
+              <p class="card-sub">Sorted by Merge Sort <code>O(n log n)</code> &mdash; earliest deadline first, then highest priority.</p>
+            </div>
+            <div class="filter-pills">
+              <button class="pill-btn active" data-filter="all" type="button">All</button>
+              <button class="pill-btn" data-filter="selected" type="button">Packed</button>
+              <button class="pill-btn" data-filter="skipped" type="button">Skipped</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>ID</th>
+                  <th>Dest</th>
+                  <th>Weight</th>
+                  <th>Priority</th>
+                  <th>Deadline</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="parcelsTableBody"></tbody>
+            </table>
+          </div>
+          <p id="parcelsTruncateNote" class="muted-note hidden"></p>
+        </article>
+
+        <!-- Right: Add Custom Parcel + Selected Packing Summary -->
+        <div class="stack">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Add Custom Parcel</h2>
+                <p class="card-sub">Test live changes with a custom parcel and re-run the pipeline.</p>
+              </div>
+            </div>
+            <form id="addParcelForm" class="parcel-form">
+              <div class="form-row">
+                <div class="field">
+                  <label for="newId">Parcel ID</label>
+                  <input id="newId" type="text" placeholder="e.g. P108" required />
+                </div>
+                <div class="field">
+                  <label for="newDest">Destination Node</label>
+                  <input id="newDest" type="number" min="1" value="1" required />
+                </div>
+              </div>
+              <div class="form-row three">
+                <div class="field">
+                  <label for="newWeight">Weight (kg)</label>
+                  <input id="newWeight" type="number" min="1" value="3" required />
+                </div>
+                <div class="field">
+                  <label for="newPriority">Priority</label>
+                  <input id="newPriority" type="number" min="1" value="85" required />
+                </div>
+                <div class="field">
+                  <label for="newDeadline">Deadline (h)</label>
+                  <input id="newDeadline" type="number" min="1" value="2" required />
+                </div>
+              </div>
+              <button class="btn btn-secondary full-width" type="submit">+ Add Parcel &amp; Re-run</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Phase 2B: Optimal Packing Plan</h2>
+                <p class="card-sub">Selected by 0/1 Knapsack DP <code>O(n &times; W)</code>.</p>
+              </div>
+            </div>
+            <div id="selectedPills" class="selected-pills"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Route & City Graph -->
+    <section id="tab-routing" class="tab-panel">
+      <div class="two-col route-layout">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Road Network &amp; Delivery Tour</h2>
+              <p class="card-sub">Dijkstra shortest paths + Nearest-Neighbor TSP loop starting &amp; ending at Depot.</p>
+            </div>
+            <div class="legend">
+              <span class="legend-item"><i class="dot depot"></i> Depot</span>
+              <span class="legend-item"><i class="dot stop"></i> Delivery Stop</span>
+              <span class="legend-item"><i class="dot tour"></i> Active Route</span>
+            </div>
+          </div>
+          <div id="graphContainer" class="graph-box">
+            <svg id="graphSvg" viewBox="0 0 640 400" role="img" aria-label="City road network graph"></svg>
+            <div id="graphFallback" class="graph-fallback hidden"></div>
+          </div>
+        </article>
+
+        <div class="stack">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Phase 3: Optimized Tour Sequence</h2>
+                <p class="card-sub">Stop-to-stop tour and actual shortest road hops.</p>
+              </div>
+            </div>
+            <div id="routeSequence" class="route-badges"></div>
+            <div id="routeLegs" class="legs-list"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Shortest Distances from Depot</h2>
+                <p class="card-sub">Computed via Dijkstra's min-heap algorithm <code>O((V+E) log V)</code>.</p>
+              </div>
+            </div>
+            <div id="depotDistances" class="dist-chips"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Knapsack DP Table -->
+    <section id="tab-dptable" class="tab-panel">
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>0/1 Knapsack DP Table Preview</h2>
+            <p id="dpMeta" class="card-sub">Cell <code>dp[i][w]</code> stores the maximum achievable priority using the first <code>i</code> prioritized parcels with capacity <code>w</code>.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="dpTable" class="dp-table"></table>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 4: Benchmarks -->
+    <section id="tab-benchmarks" class="tab-panel">
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>Phase 4: Multi-Scale Performance Comparison</h2>
+            <p class="card-sub">Live execution timings across Small, Medium, Large, and XL datasets.</p>
+          </div>
+          <button id="runBenchBtn2" class="btn btn-primary" type="button">Refresh Live Benchmark</button>
+        </div>
+
+        <div id="benchEmpty" class="empty-state">
+          Click <strong>Run Benchmarks</strong> above to measure live runtime across all 4 dataset scales.
+        </div>
+
+        <div id="benchResults" class="hidden">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Scale</th>
+                  <th>Parcels (n)</th>
+                  <th>Nodes (V)</th>
+                  <th>Capacity (W)</th>
+                  <th>Merge Sort (ms)</th>
+                  <th>Knapsack DP (ms)</th>
+                  <th>Routing (ms)</th>
+                  <th>Total (ms)</th>
+                  <th>Route Dist</th>
+                </tr>
+              </thead>
+              <tbody id="benchTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="charts-grid">
+            <div class="chart-card">
+              <h3>Live Pipeline Breakdown (ms)</h3>
+              <div id="liveBarChart" class="live-bars"></div>
+            </div>
+            <div class="chart-card">
+              <h3>Saved Matplotlib Runtime Chart</h3>
+              <img src="/charts/runtime_comparison.png" alt="Runtime Comparison Chart" onerror="this.parentElement.style.display='none'" />
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="/script.js"></script>
+</body>
+</html>

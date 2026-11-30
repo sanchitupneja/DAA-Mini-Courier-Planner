@@ -59,14 +59,20 @@ DAA Capstone/
 │   ├── medium_dataset.json
 │   ├── large_dataset.json
 │   └── xl_dataset.json
+├── frontend/
+│   ├── index.html
+│   ├── script.js
+│   └── style.css
 ├── screenshots/
 │   ├── DAA ss-1.png
 │   ├── DAA ss-2.png
 │   └── DAA ss-3.png
+├── app.py
 ├── benchmark.py
 ├── graph_routing.py
 ├── knapsack.py
 ├── main.py
+├── requirements.txt
 ├── sorting.py
 ├── .gitignore
 └── README.md
@@ -78,18 +84,25 @@ DAA Capstone/
 
 ### Prerequisites
 - Python 3.8+
-- `matplotlib` (for generating runtime comparison charts)
+- `matplotlib` (optional, only required for generating runtime comparison charts via `benchmark.py`)
 
 ```bash
-pip install matplotlib
+pip install -r requirements.txt
 ```
 
 ### Execution Steps
-1. **Run the End-to-End Planner (Small Dataset with DP Table Preview):**
+1. **Launch the Interactive Web Frontend (Recommended for Demo):**
+   ```bash
+   python app.py
+   ```
+   Then open **http://127.0.0.1:8000** in your browser.
+   - Switch between **Small, Medium, Large, and XL** datasets or adjust **Vehicle Capacity** and add/remove custom parcels live.
+   - Inspect **Merge Sort** prioritization, **0/1 Knapsack DP** packing plan & DP table preview, interactive **SVG City Graph & Dijkstra/NN-TSP Route**, and **Multi-Scale Live Benchmarks**.
+2. **Run the End-to-End CLI Planner (Small Dataset with DP Table Preview):**
    ```bash
    python main.py
    ```
-2. **Run Multi-Scale Benchmarks & Generate Runtime Charts:**
+3. **Run Multi-Scale Benchmarks & Generate Runtime Charts:**
    ```bash
    python benchmark.py
    ```
