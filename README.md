@@ -6,6 +6,7 @@
 **Course:** Design & Analysis of Algorithms (`ETCCDA302`)  
 **Faculty:** Dr. Shweta Agarwal  
 **Institution:** School of Engineering & Technology (SOET), K.R. Mangalam University  
+**Live Demo (Vercel):** [daa-mini-courier-planner.vercel.app](https://daa-mini-courier-planner.vercel.app)
 
 ---
 
