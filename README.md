@@ -84,7 +84,8 @@ DAA Capstone/
 
 ### Prerequisites
 - Python 3.8+
-- `matplotlib` (optional, only required for generating runtime comparison charts via `benchmark.py`)
+- `Flask` (for the web frontend server in `app.py` / Vercel deployment)
+- `matplotlib` (optional, for generating runtime comparison charts via `benchmark.py`)
 
 ```bash
 pip install -r requirements.txt

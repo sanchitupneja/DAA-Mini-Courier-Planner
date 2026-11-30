@@ -1,10 +1,8 @@
 import heapq
 import json
-import mimetypes
 import os
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from flask import Flask, jsonify, request, send_from_directory
 
 from graph_routing import plan_delivery_route
 from knapsack import solve_knapsack
@@ -14,6 +12,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 DATASETS_DIR = os.path.join(BASE_DIR, "datasets")
 CHARTS_DIR = os.path.join(BASE_DIR, "charts")
+
+app = Flask(__name__)
 
 
 def _dijkstra_with_path(graph, start):
@@ -119,7 +119,6 @@ def execute_pipeline(data, max_dp_rows=12, max_dp_cols=20):
     route, total_distance, shortest_paths = plan_delivery_route(graph, depot, target_nodes)
     t_route = (time.perf_counter() - t0) * 1000
 
-    # Build leg-by-leg shortest path breakdown for clear visualization
     route_legs = []
     if len(route) >= 2:
         prev_cache = {}
@@ -136,7 +135,6 @@ def execute_pipeline(data, max_dp_rows=12, max_dp_cols=20):
                 "path": road_path,
             })
 
-    # Prepare DP preview slice so large datasets stay fast over JSON
     dp_rows = min(len(dp_table), max_dp_rows + 1)
     dp_cols = min(capacity + 1, max_dp_cols + 1)
     dp_preview = [row[:dp_cols] for row in dp_table[:dp_rows]]
@@ -146,7 +144,6 @@ def execute_pipeline(data, max_dp_rows=12, max_dp_cols=20):
         for k, v in sorted(shortest_paths.get(depot, {}).items())
     }
 
-    # Include graph payload only when reasonably sized for browser SVG rendering
     include_graph = len(graph) <= 60
     graph_payload = data["graph"] if include_graph else None
 
@@ -211,110 +208,72 @@ def run_all_benchmarks():
     return results
 
 
-class CourierHandler(BaseHTTPRequestHandler):
-    def _send_json(self, payload, status=200):
-        body = json.dumps(payload).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _send_file(self, file_path):
-        if not os.path.isfile(file_path):
-            self.send_error(404, "File not found")
-            return
-        mime, _ = mimetypes.guess_type(file_path)
-        with open(file_path, "rb") as f:
-            content = f.read()
-        self.send_response(200)
-        self.send_header("Content-Type", mime or "application/octet-stream")
-        self.send_header("Content-Length", str(len(content)))
-        self.end_headers()
-        self.wfile.write(content)
-
-    def log_message(self, format, *args):
-        # Keep terminal clean
-        pass
-
-    def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-
-        if path == "/api/datasets":
-            return self._send_json({"datasets": list_datasets()})
-
-        if path.startswith("/api/dataset/"):
-            fname = path.split("/api/dataset/", 1)[1]
-            try:
-                data = load_dataset(fname)
-                return self._send_json(data)
-            except FileNotFoundError as exc:
-                return self._send_json({"error": str(exc)}, status=404)
-
-        if path == "/api/benchmark":
-            try:
-                return self._send_json({"benchmarks": run_all_benchmarks()})
-            except Exception as exc:
-                return self._send_json({"error": str(exc)}, status=500)
-
-        if path.startswith("/charts/"):
-            rel = os.path.basename(path)
-            return self._send_file(os.path.join(CHARTS_DIR, rel))
-
-        # Static frontend files
-        if path == "/" or path == "":
-            return self._send_file(os.path.join(FRONTEND_DIR, "index.html"))
-
-        rel_path = path.lstrip("/")
-        safe_path = os.path.normpath(os.path.join(FRONTEND_DIR, rel_path))
-        if not safe_path.startswith(FRONTEND_DIR):
-            self.send_error(403, "Forbidden")
-            return
-        return self._send_file(safe_path)
-
-    def do_POST(self):
-        parsed = urlparse(self.path)
-        if parsed.path != "/api/run":
-            return self._send_json({"error": "Unknown endpoint"}, status=404)
-
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length).decode("utf-8")
-            body = json.loads(raw) if raw else {}
-
-            if "dataset" in body and "custom_data" not in body:
-                data = load_dataset(body["dataset"])
-                if "vehicle_capacity" in body and body["vehicle_capacity"] is not None:
-                    data["vehicle_capacity"] = int(body["vehicle_capacity"])
-                if "parcels" in body and isinstance(body["parcels"], list):
-                    data["parcels"] = body["parcels"]
-            elif "custom_data" in body:
-                data = body["custom_data"]
-            else:
-                return self._send_json({"error": "Provide 'dataset' or 'custom_data'."}, status=400)
-
-            result = execute_pipeline(data)
-            return self._send_json(result)
-        except ValueError as exc:
-            return self._send_json({"error": f"Invalid input: {exc}"}, status=400)
-        except FileNotFoundError as exc:
-            return self._send_json({"error": str(exc)}, status=404)
-        except Exception as exc:
-            return self._send_json({"error": str(exc)}, status=500)
+@app.get("/")
+def serve_index():
+    return send_from_directory(FRONTEND_DIR, "index.html")
 
 
-def main():
-    port = int(os.environ.get("PORT", "8000"))
-    host = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
-    server = ThreadingHTTPServer((host, port), CourierHandler)
-    print(f"Mini-Courier Planner frontend running at http://{host}:{port}")
+@app.get("/style.css")
+def serve_css():
+    return send_from_directory(FRONTEND_DIR, "style.css")
+
+
+@app.get("/script.js")
+def serve_js():
+    return send_from_directory(FRONTEND_DIR, "script.js")
+
+
+@app.get("/charts/<path:filename>")
+def serve_chart(filename):
+    return send_from_directory(CHARTS_DIR, os.path.basename(filename))
+
+
+@app.get("/api/datasets")
+def api_datasets():
+    return jsonify({"datasets": list_datasets()})
+
+
+@app.get("/api/dataset/<path:filename>")
+def api_dataset(filename):
     try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nShutting down server.")
-        server.server_close()
+        return jsonify(load_dataset(filename))
+    except FileNotFoundError as exc:
+        return jsonify({"error": str(exc)}), 404
+
+
+@app.get("/api/benchmark")
+def api_benchmark():
+    try:
+        return jsonify({"benchmarks": run_all_benchmarks()})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.post("/api/run")
+def api_run():
+    try:
+        body = request.get_json(silent=True) or {}
+        if "dataset" in body and "custom_data" not in body:
+            data = load_dataset(body["dataset"])
+            if "vehicle_capacity" in body and body["vehicle_capacity"] is not None:
+                data["vehicle_capacity"] = int(body["vehicle_capacity"])
+            if "parcels" in body and isinstance(body["parcels"], list):
+                data["parcels"] = body["parcels"]
+        elif "custom_data" in body:
+            data = body["custom_data"]
+        else:
+            return jsonify({"error": "Provide 'dataset' or 'custom_data'."}), 400
+
+        return jsonify(execute_pipeline(data))
+    except ValueError as exc:
+        return jsonify({"error": f"Invalid input: {exc}"}), 400
+    except FileNotFoundError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
 
 
 if __name__ == "__main__":
-    main()
+    port = int(os.environ.get("PORT", "8000"))
+    host = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
+    app.run(host=host, port=port)
